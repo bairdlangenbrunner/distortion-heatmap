@@ -1,129 +1,108 @@
-# Distortion Dye
+# Distortion Heatmap
 
-Interactive web app that visualizes map projection distortion as generative tie-dye art. Replaces standard Tissot indicatrix circles with swirling, psychedelic blobs whose visual properties encode real distortion values computed from projection math.
+## Project overview
 
-## Concept
+A React + Vite app that visualizes **map projection distortion as a heatmap**. Color intensity maps directly to how much a projection distorts area, shape, or both at each point on the map. Uses real Natural Earth coastline data (110m TopoJSON) and supports multiple projections and distortion metrics.
 
-Each sample point on the map becomes a generative tie-dye swirl. The visual encoding:
-
-- **Hue range** → angular/conformality distortion (a/b ratio from Tissot). Conformal = narrow hue band; sheared = full rainbow.
-- **Saturation + blob size** → area distortion (a·b product). Enlarged regions = vivid/large; true-area = muted/compact.
-- **Spiral arm count & tightness** → shape distortion (a - b). More distortion = tighter, denser spirals.
-
-Result: Mercator poles explode into psychedelic swirls; equal-area projections stay calm and uniform.
+This is a portfolio project for a science communicator / data viz developer. It should be polished, interactive, and educational.
 
 ## Architecture
 
-React + Vite app. No TypeScript, no CSS modules — plain JSX and a single global stylesheet.
-
-**Style rule:** All UI text (labels, headings, buttons) uses lowercase, except proper nouns (e.g., "Tissot", "Mercator"). No CSS `text-transform: uppercase` or `capitalize`.
-
-### Distortion Computation (`src/lib/distortion.js`)
-- Numerical Jacobian via finite differences (ε = 0.0001°) on D3 projection functions
-- Extract principal scale factors a, b from eigenvalues of the first fundamental form (metric tensor G = J^T · J)
-- Normalize against equatorial reference scale
-- Works with any D3-compatible projection — no projection-specific code needed
-
-### Rendering Pipeline
-1. Generate sample grid in (λ, φ) space with cos(φ)-adjusted longitude spacing
-2. Project each point via D3, compute Jacobian numerically
-3. Extract a, b, orientation angle → derive area/angular/shape distortion
-4. Map distortion to swirl visual parameters
-5. Render swirls to Canvas (back-to-front by area distortion)
-6. Overlay coastlines + graticule as SVG via D3 geoPath
-
-### Swirl Rendering (`src/lib/swirl-renderer.js`)
-- Canvas-based (pixel-level radial arc segments)
-- Concentric rings with spiral-distorted angles
-- Deterministic per-point RNG (seeded by lat/lon) for consistency across renders
-- Radial edge fade and central bright spot via radial gradient
-
-### Geo Overlay (`src/lib/geo-overlay.js`)
-- D3 geoPath renders coastlines, graticule, and sphere outline to SVG
-- Uses topojson-client to decode world-atlas land-110m data
-
-### Projections (`src/lib/projections.js`)
-- 9 projections: Mercator, Mollweide, Robinson, Equal Earth, Azimuthal Equal-Area, Stereographic, Orthographic, Natural Earth, Goode Homolosine
-- Core D3 projections + Mollweide/Robinson/Goode Homolosine from d3-geo-projection
-
-## Current State (v0.2 — React Port)
-
-**Working:**
-- 9 projections with full Tissot computation from numerical Jacobian
-- Generative tie-dye swirl rendering on Canvas
-- Coastline + graticule SVG overlay (world-atlas land-110m via CDN)
-- Density slider (8°–25° grid spacing)
-- Tone slider (watercolor ↔ psychedelic saturation)
-- Tissot ellipse toggle for comparison
-- Poster mode (hides UI; Escape key exits)
-- Hover tooltips with distortion values
-- Legend panel
-
-## Known Issues & Next Steps
-
-### Rendering Quality
-- Swirl rendering uses arc-segment fills — upgrade to per-pixel offscreen canvas per blob for richer organic patterns (noise, color bleeding between arms)
-- At high density (8°–10°), rendering is slow — consider Web Workers or tiling
-- Blob overlap compositing could use blend modes (screen/lighten) for more tie-dye feel
-
-### Missing Features
-- [ ] Smooth animated transitions between projections (lerp positions + distortion values)
-- [ ] High-res poster export (scaled offscreen canvas → PNG download)
-- [ ] More swirl variety — per-blob noise patterns, asymmetric arms, color bleeding
-- [ ] Mobile touch support for tooltips
-
-### Future / Stretch
-- [ ] Blog post for isthisinteresting explaining the math and encoding choices
-- [ ] Deploy to subdomain (distortion-dye.bairdlangenbrunner.com or similar)
-- [ ] Side-by-side comparison mode (two projections)
-- [ ] Animation mode cycling through projections
-
-## Tech Stack
-
-- **React** + **Vite** — component architecture, HMR, build tooling
-- **D3.js v7** — projections, geo path rendering, scales
-- **d3-geo-projection** — Mollweide, Robinson projections
-- **topojson-client** — world coastline data (land-110m from world-atlas CDN)
-- **Canvas API** — swirl rendering
-- **SVG** — coastline/graticule overlay
-- **Fonts:** Outfit (display), Space Mono (UI/data)
-
-## Key Math Reference
-
-Tissot indicatrix from numerical Jacobian:
 ```
-J = [[∂x/∂λ, ∂x/∂φ], [∂y/∂λ, ∂y/∂φ]]   (finite differences, scaled by cos(φ))
-G = J^T · J                                  (first fundamental form)
-a² = (E + G + √((E-G)² + 4F²)) / 2         (max eigenvalue)
-b² = (E + G - √((E-G)² + 4F²)) / 2         (min eigenvalue)
-
-area_distortion = a · b       (1.0 = no distortion)
-angular_distortion = a / b    (1.0 = conformal)
-shape_distortion = a - b      (0.0 = no distortion)
+src/
+  components/
+    ProjectionCanvas.jsx    — Main canvas renderer (pixel-by-pixel heatmap)
+    ControlPanel.jsx        — Buttons/sliders for projection, distortion, colormap
+    Legend.jsx              — Color scale legend bar (canvas gradient)
+    InfoBar.jsx             — Description text for current projection + distortion
+    AboutModal.jsx          — Modal overlay explaining the app and distortion types
+  lib/
+    projections.js          — Custom forward/inverse projection functions (no D3)
+    distortion.js           — Finite-difference distortion computation + normalization
+    colormaps.js            — 10 color map functions (5 scientific, 5 vibrant)
+    coastlines.js           — TopoJSON loading, coastline/grid/Tissot canvas drawing
+    descriptions.js         — Projection + distortion description text
+  App.jsx                   — Root component, state management, data loading
+  main.jsx                  — Entry point
+  index.css                 — All styles
+  App.css                   — Empty (styles consolidated in index.css)
 ```
 
-## File Structure
+### Data flow
 
-```
-distortion-dye/
-├── index.html                        — Vite entry point (loads fonts)
-├── package.json
-├── vite.config.js
-├── CLAUDE.md
-├── README.md
-└── src/
-    ├── main.jsx                      — React root mount
-    ├── App.jsx                       — top-level state, layout
-    ├── App.css
-    ├── index.css                     — all global styles
-    ├── components/
-    │   ├── Header.jsx                — projection select, sliders, toggle buttons
-    │   ├── MapView.jsx               — canvas + SVG rendering, mouse interaction
-    │   ├── Legend.jsx                 — visual encoding legend
-    │   └── Tooltip.jsx               — hover tooltip with distortion values
-    └── lib/
-        ├── projections.js            — projection definitions + factory
-        ├── distortion.js             — Jacobian computation, Tissot extraction
-        ├── swirl-renderer.js         — Canvas generative swirl drawing
-        └── geo-overlay.js            — D3 coastline/graticule SVG rendering
-```
+1. On mount, fetch `https://cdn.jsdelivr.net/npm/world-atlas@2/land-110m.json`
+2. Decode TopoJSON → GeoJSON polygon rings using `topojson-client`
+3. For each pixel on canvas (computed on 2px grid for performance):
+   - Inverse-project pixel → lon/lat
+   - If outside projection bounds → dark background
+   - Compute distortion at that lon/lat via finite differences
+   - Normalize → 0–1 → color via active colormap
+4. Overlay coastlines, grid lines, and optionally Tissot indicatrices on canvas
+
+### Dependencies
+
+- `topojson-client` — decoding TopoJSON land data
+- `react` / `react-dom` v19
+- `vite` v8 — build tooling
+- `d3` and `d3-geo-projection` are in package.json but **no longer imported** — can be removed
+
+## Projections
+
+Five projections, each with custom `forward(lon, lat, W, H) → [px, py]` and `inverse(px, py, W, H) → [lon, lat] | null`:
+
+- **Mercator** — conformal cylindrical, clamps lat to ±85°
+- **Robinson** — compromise, uses 19-entry lookup table with interpolation
+- **Equirectangular** — simplest cylindrical, linear lat/lon mapping
+- **Sinusoidal** — equal-area, x scaled by cos(lat)
+- **Mollweide** — equal-area elliptical, Newton-Raphson for auxiliary angle θ
+
+## Distortion computation
+
+Finite differences with ε = 0.5° compute the full 2×2 Jacobian matrix at each point, mapping real-world displacements to pixel displacements. The singular values (s1, s2) of this matrix are the principal scale factors — capturing both axis-aligned stretching and shearing distortion. Three modes:
+- **Area**: `s1 * s2` — how much real-world area is inflated/compressed
+- **Shape**: `max(s1/s2, s2/s1)` — ratio of principal scale factors (1.0 = no distortion)
+- **Combined**: `areaScale * shapeDistortion`
+
+Normalization: area/combined use log-ratio relative to equator value; shape uses `log(val) / log(maxVal)`. Contrast exponent (0.3–3.0) is user-adjustable.
+
+## Color maps
+
+- **Scientific (5):** heat, viridis, magma, coolwarm, plasma — piecewise linear RGB
+- **Vibrant (5):** acid, sunset, ocean, neon, earth — multi-stop palette interpolation
+
+## Overlays (all drawn on canvas)
+
+- **Coastlines** — white 0.8px ~55% opacity, with wrap-around artifact detection
+- **Grid lines** — meridians every 30° (-180 to 180), parallels every 30° (-60 to 60), white 0.5px ~15% opacity
+- **Tissot indicatrices** — ellipses at 15° intervals (lon -180..180, lat -75..75), semi-axes proportional to principal scale factors (s1/s2), rotated by Jacobian angle, base 8px, capped at 25px, clipped to projection boundary
+
+## UI layout
+
+Controls at top (gradient fade overlay):
+- Row 1: projection buttons
+- Row 2: distortion type buttons (area | shape | combined)
+- Row 3: colormap buttons
+- Row 4: contrast slider + grid/coastlines/Tissot toggles
+
+Bottom bar (gradient fade overlay):
+- 200px color gradient legend bar with "low distortion" / "high distortion" labels
+- Description text that updates per projection + distortion type selection
+
+About button (bottom-right "?" circle) opens a modal explaining the app, all three distortion types, and the overlay options. Clicking the backdrop or × closes it.
+
+Active buttons show bold weight + accent border color.
+
+## Performance
+
+- Distortion grid computed on 2px steps (quarter the pixels), nearest-neighbor sampled
+- Distortion grid cached — only recomputed when projection, distortion type, contrast, or canvas size changes (colormap-only changes skip recomputation)
+- Rendering via `requestAnimationFrame`
+- Coastline/grid drawing is cheap path rendering after the heatmap
+
+## Design
+
+- Dark background (#0a0a0f) outside projection bounds
+- Fonts: Outfit (display), Space Mono (UI/data) via Google Fonts
+- All UI text lowercase except proper nouns (Mercator, Robinson, Mollweide, Sinusoidal, Equirectangular, Tissot)
+- Heatmap is the hero; controls are secondary
+- Portfolio piece for science communication — authoritative, well-crafted, not flashy

@@ -1,28 +1,32 @@
-export default function Legend() {
+import { useRef, useEffect } from 'react'
+import { COLORMAPS } from '../lib/colormaps'
+
+export default function Legend({ colormap }) {
+  const canvasRef = useRef(null)
+
+  useEffect(() => {
+    const canvas = canvasRef.current
+    if (!canvas) return
+    const ctx = canvas.getContext('2d')
+    const w = canvas.width
+    const h = canvas.height
+    const cmapFn = COLORMAPS[colormap]
+
+    for (let x = 0; x < w; x++) {
+      const t = x / (w - 1)
+      const [r, g, b] = cmapFn(t)
+      ctx.fillStyle = `rgb(${r},${g},${b})`
+      ctx.fillRect(x, 0, 1, h)
+    }
+  }, [colormap])
+
   return (
     <div id="legend">
-      <h3>visual encoding</h3>
-      <div className="legend-row">
-        <div
-          className="legend-swatch"
-          style={{ background: 'conic-gradient(#f04040, #f0c040, #40f040, #4080f0, #d040f0, #f04040)' }}
-        />
-        <span>Hue &rarr; angular distortion</span>
-      </div>
-      <div className="legend-row">
-        <div
-          className="legend-swatch"
-          style={{ background: 'radial-gradient(circle, #f0c040, #3a3530)' }}
-        />
-        <span>Saturation &rarr; area distortion</span>
-      </div>
-      <div className="legend-row">
-        <div
-          className="legend-swatch"
-          style={{ background: 'repeating-conic-gradient(rgba(255,255,255,0.15) 0deg 3deg, transparent 3deg 12deg)' }}
-        />
-        <span>Spiral density &rarr; shape distortion</span>
+      <canvas ref={canvasRef} width={200} height={14} id="legend-bar" />
+      <div className="legend-labels">
+        <span>low distortion</span>
+        <span>high distortion</span>
       </div>
     </div>
-  );
+  )
 }

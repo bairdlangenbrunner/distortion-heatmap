@@ -1,86 +1,56 @@
-const DEG = Math.PI / 180;
+const DEG = Math.PI / 180
 
-export function computeTissotAtPoint(proj, lambda, phi) {
-  const eps = 0.0001;
+export function computeDistortion(lon, lat, forward, W, H) {
+  const eps = 0.5
+  const latR = lat * DEG
+  const realDx = Math.cos(latR) * eps * DEG * 1000
+  const realDy = eps * DEG * 1000
 
-  const center = proj([lambda, phi]);
-  if (!center) return null;
+  // Perturb lon and lat, capture full (x,y) for each
+  const pLonPlus = forward(lon + eps, lat, W, H)
+  const pLonMinus = forward(lon - eps, lat, W, H)
+  const pLatPlus = forward(lon, lat + eps, W, H)
+  const pLatMinus = forward(lon, lat - eps, W, H)
 
-  const phiN = Math.min(phi + eps, 89.99);
-  const phiS = Math.max(phi - eps, -89.99);
-  const lamE = lambda + eps;
-  const lamW = lambda - eps;
+  // Full 2x2 Jacobian: d(pixel) / d(real-world distance)
+  const a = (pLonPlus[0] - pLonMinus[0]) / (2 * realDx)   // dpx/drx
+  const c = (pLonPlus[1] - pLonMinus[1]) / (2 * realDx)   // dpy/drx
+  const b = (pLatPlus[0] - pLatMinus[0]) / (2 * realDy)    // dpx/dry
+  const d = (pLatPlus[1] - pLatMinus[1]) / (2 * realDy)    // dpy/dry
 
-  const pE = proj([lamE, phi]);
-  const pW = proj([lamW, phi]);
-  const pN = proj([lambda, phiN]);
-  const pS = proj([lambda, phiS]);
+  // Singular values via J^T * J eigenvalues
+  const ata = a * a + c * c
+  const btb = b * b + d * d
+  const atb = a * b + c * d
 
-  if (!pE || !pW || !pN || !pS) return null;
+  const tr = ata + btb
+  const det = ata * btb - atb * atb
+  const disc = Math.sqrt(Math.max(0, tr * tr - 4 * det))
 
-  const cosPhi = Math.cos(phi * DEG);
-  const h = 2 * eps * DEG;
+  const s1 = Math.sqrt(Math.max(0, (tr + disc) / 2))
+  const s2 = Math.sqrt(Math.max(0, (tr - disc) / 2))
 
-  const dxdlam = (pE[0] - pW[0]) / (h * cosPhi);
-  const dydlam = (pE[1] - pW[1]) / (h * cosPhi);
-  const dxdphi = (pN[0] - pS[0]) / ((phiN - phiS) * DEG);
-  const dydphi = (pN[1] - pS[1]) / ((phiN - phiS) * DEG);
-
-  const E = dxdlam * dxdlam + dydlam * dydlam;
-  const F = dxdlam * dxdphi + dydlam * dydphi;
-  const G_ = dxdphi * dxdphi + dydphi * dydphi;
-
-  const sum = E + G_;
-  const diff = Math.sqrt(Math.max((E - G_) * (E - G_) + 4 * F * F, 0));
-
-  const a2 = (sum + diff) / 2;
-  const b2 = (sum - diff) / 2;
-
-  const a = Math.sqrt(Math.max(a2, 0));
-  const b = Math.sqrt(Math.max(b2, 0));
-
-  if (a === 0 || b === 0) return null;
-
-  const refPt = proj([0, 0]);
-  const refE = proj([eps, 0]);
-  if (!refPt || !refE) return null;
-
-  const refScale = Math.sqrt(
-    Math.pow(refE[0] - refPt[0], 2) + Math.pow(refE[1] - refPt[1], 2)
-  ) / (eps * DEG);
-
-  const aNorm = a / refScale;
-  const bNorm = b / refScale;
-
-  const angle = 0.5 * Math.atan2(2 * F, E - G_);
+  // Rotation angle of the Tissot ellipse in pixel space
+  const angle = 0.5 * Math.atan2(2 * atb, ata - btb)
 
   return {
-    x: center[0],
-    y: center[1],
-    lambda, phi,
-    a: aNorm,
-    b: bNorm,
-    areaDistortion: aNorm * bNorm,
-    angularDistortion: aNorm / bNorm,
-    shapeDistortion: aNorm - bNorm,
-    angle,
-    scaleA: a,
-    scaleB: b,
-  };
+    areaScale: s1 * s2,
+    shapeDistortion: s2 > 0 ? Math.max(s1 / s2, s2 / s1) : Infinity,
+    scaleX: s1,
+    scaleY: s2,
+    angle
+  }
 }
 
-export function generateSamplePoints(proj, densityDeg) {
-  const points = [];
-  for (let phi = -90 + densityDeg / 2; phi <= 90 - densityDeg / 2; phi += densityDeg) {
-    const lonStep = densityDeg / Math.max(Math.cos(phi * DEG), 0.15);
-    for (let lam = -180; lam < 180; lam += lonStep) {
-      const t = computeTissotAtPoint(proj, lam, phi);
-      if (t && isFinite(t.areaDistortion) && isFinite(t.angularDistortion)) {
-        if (t.areaDistortion < 200 && t.angularDistortion < 200) {
-          points.push(t);
-        }
-      }
-    }
-  }
-  return points;
+export function normalizeArea(val, refVal, maxVal, contrast) {
+  if (refVal === 0) return 0
+  const ratio = val / refVal
+  const maxRatio = maxVal / refVal
+  const logMax = Math.log(Math.max(2, maxRatio))
+  return Math.pow(Math.min(1, Math.abs(Math.log(ratio)) / logMax), 1 / contrast)
+}
+
+export function normalizeShape(val, maxVal, contrast) {
+  if (val <= 1 || maxVal <= 1) return 0
+  return Math.pow(Math.min(1, Math.log(val) / Math.log(maxVal)), 1 / contrast)
 }

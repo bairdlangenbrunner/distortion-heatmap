@@ -1,66 +1,60 @@
-import { useState, useEffect, useCallback } from 'react';
-import Header from './components/Header';
-import MapView from './components/MapView';
-import Legend from './components/Legend';
-import Tooltip from './components/Tooltip';
-import './App.css';
+import { useState, useEffect } from 'react'
+import ProjectionCanvas from './components/ProjectionCanvas'
+import ControlPanel from './components/ControlPanel'
+import Legend from './components/Legend'
+import InfoBar from './components/InfoBar'
+import AboutModal from './components/AboutModal'
+import { loadCoastlines } from './lib/coastlines'
+import './App.css'
 
 export default function App() {
-  const [projId, setProjId] = useState('mercator');
-  const [density, setDensity] = useState(15);
-  const [tone, setTone] = useState(80);
-  const [showTissot, setShowTissot] = useState(false);
-  const [posterMode, setPosterMode] = useState(false);
-  const [world, setWorld] = useState(null);
-  const [loading, setLoading] = useState(true);
-  const [hover, setHover] = useState(null);
+  const [projection, setProjection] = useState('mercator')
+  const [distortionType, setDistortionType] = useState('area')
+  const [colormap, setColormap] = useState('heat')
+  const [contrast, setContrast] = useState(1.0)
+  const [showGrid, setShowGrid] = useState(true)
+  const [showCoastlines, setShowCoastlines] = useState(true)
+  const [showTissot, setShowTissot] = useState(false)
+  const [coastlineRings, setCoastlineRings] = useState(null)
+  const [showAbout, setShowAbout] = useState(false)
 
   useEffect(() => {
-    fetch('https://cdn.jsdelivr.net/npm/world-atlas@2/land-110m.json')
-      .then(r => r.json())
-      .then(data => { setWorld(data); setLoading(false); })
-      .catch(err => { console.warn('Could not load world data:', err); setLoading(false); });
-  }, []);
-
-  useEffect(() => {
-    if (!posterMode) return;
-    const handleKey = (e) => { if (e.key === 'Escape') setPosterMode(false); };
-    window.addEventListener('keydown', handleKey);
-    return () => window.removeEventListener('keydown', handleKey);
-  }, [posterMode]);
-
-  const handleHover = useCallback((info) => setHover(info), []);
+    loadCoastlines()
+      .then(setCoastlineRings)
+      .catch(err => console.warn('could not load coastlines:', err))
+  }, [])
 
   return (
-    <div id="app" className={posterMode ? 'poster-mode' : ''}>
-      {loading && <div id="loading"><p>Loading world data...</p></div>}
-
-      <Header
-        projId={projId} onProjChange={setProjId}
-        density={density} onDensityChange={setDensity}
-        tone={tone} onToneChange={setTone}
+    <div id="app">
+      <ControlPanel
+        projection={projection} onProjectionChange={setProjection}
+        distortionType={distortionType} onDistortionTypeChange={setDistortionType}
+        colormap={colormap} onColormapChange={setColormap}
+        contrast={contrast} onContrastChange={setContrast}
+        showGrid={showGrid} onToggleGrid={() => setShowGrid(s => !s)}
+        showCoastlines={showCoastlines} onToggleCoastlines={() => setShowCoastlines(s => !s)}
         showTissot={showTissot} onToggleTissot={() => setShowTissot(s => !s)}
-        posterMode={posterMode} onTogglePoster={() => setPosterMode(s => !s)}
       />
 
-      <MapView
-        projId={projId}
-        density={density}
-        tone={tone}
+      <ProjectionCanvas
+        projection={projection}
+        distortionType={distortionType}
+        colormap={colormap}
+        contrast={contrast}
+        showGrid={showGrid}
+        showCoastlines={showCoastlines}
         showTissot={showTissot}
-        posterMode={posterMode}
-        world={world}
-        onHover={handleHover}
+        coastlineRings={coastlineRings}
       />
 
-      <Tooltip
-        point={hover?.point}
-        x={hover?.x ?? 0}
-        y={hover?.y ?? 0}
-        visible={!!hover}
-      />
+      <div id="bottom-bar">
+        <Legend colormap={colormap} />
+        <InfoBar projection={projection} distortionType={distortionType} />
+      </div>
 
-      <Legend />
+      <button className="about-btn" onClick={() => setShowAbout(true)}>?</button>
+
+      {showAbout && <AboutModal onClose={() => setShowAbout(false)} />}
     </div>
-  );
+  )
 }
